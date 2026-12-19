@@ -7,30 +7,20 @@
 <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
 <style>
   :root{
-    --night:#2a1d38; --blush:#f7e4e6; --ink:#3a2340;
-    --honey:#e8a33d; --honey-d:#b9791c; --mute:#e0d0ea;
+    --night:#2a1d38; --night2:#3a2850; --blush:#f7e4e6; --ink:#3a2340;
+    --honey:#e8a33d; --honey-d:#b9791c; --mute:#cdb9dc;
     box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
   }
   *{box-sizing:inherit;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
   body{
-    min-height:100vh; background-color:var(--night);
+    min-height:100vh; background:radial-gradient(ellipse at 50% -10%,var(--night2),var(--night) 65%);
     color:var(--blush); font-family:'Nunito',system-ui,sans-serif; font-weight:600;
     display:flex; justify-content:center; padding:28px 18px 48px;
   }
-
-  /* Foto latar (diisi lewat JavaScript dari FOTO_LATAR) */
-  body::before{
-    content:""; position:fixed; inset:0; z-index:-1;
-    background-image:
-      linear-gradient(rgba(42,29,56,.50), rgba(42,29,56,.82)),
-      var(--foto, linear-gradient(#3a2850,#2a1d38));
-    background-size:cover; background-position:center; background-repeat:no-repeat;
-  }
-
   main{width:100%; max-width:520px; display:flex; flex-direction:column; align-items:center; gap:26px}
 
   /* ---------- Surat ---------- */
-  .intro{text-align:center; margin-top:8px; text-shadow:0 2px 12px rgba(0,0,0,.5)}
+  .intro{text-align:center; margin-top:8px}
   .intro h1{font-family:'Caveat',cursive; font-size:44px; font-weight:700; line-height:1.1}
   .intro p{color:var(--mute); margin-top:6px; font-size:15px}
 
@@ -45,7 +35,7 @@
   .letter{
     width:100%; background:var(--blush); color:var(--ink); border-radius:6px; padding:28px 26px 30px;
     font-family:'Caveat',cursive; font-size:25px; line-height:1.45; font-weight:500;
-    box-shadow:0 14px 40px rgba(0,0,0,.45); display:none; transform-origin:top center;
+    box-shadow:0 14px 40px rgba(0,0,0,.35); display:none; transform-origin:top center;
   }
   .letter.show{display:block; animation:unfold .5s ease-out}
   .letter p+p{margin-top:12px}
@@ -55,17 +45,15 @@
   /* ---------- Daftar game ---------- */
   .games{width:100%; display:none; flex-direction:column; gap:12px}
   .games.show{display:flex; animation:unfold .5s ease-out}
-  .games h2{font-family:'Caveat',cursive; font-size:30px; text-align:center; font-weight:700; text-shadow:0 2px 12px rgba(0,0,0,.5)}
-  .games .sub{text-align:center; color:var(--mute); font-size:14px; margin-top:-6px; text-shadow:0 2px 10px rgba(0,0,0,.5)}
-  #daftar{display:flex; flex-direction:column; gap:12px}
+  .games h2{font-family:'Caveat',cursive; font-size:30px; text-align:center; font-weight:700}
+  .games .sub{text-align:center; color:var(--mute); font-size:14px; margin-top:-6px}
 
   .game{
     display:flex; align-items:center; gap:14px; padding:14px 16px; text-decoration:none; color:var(--blush);
-    background:rgba(42,29,56,.55); border:1px solid rgba(247,228,230,.25); border-radius:12px;
-    -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px);
+    background:rgba(255,255,255,.07); border:1px solid rgba(247,228,230,.2); border-radius:12px;
     transition:background .15s, border-color .15s;
   }
-  .game:hover{background:rgba(42,29,56,.75); border-color:var(--honey)}
+  .game:hover{background:rgba(255,255,255,.13); border-color:var(--honey)}
   .game .ico{font-size:26px; width:36px; text-align:center}
   .game .name{font-weight:800; font-size:17px}
   .game .desc{font-size:13px; color:var(--mute); margin-top:1px}
@@ -87,7 +75,7 @@
   <section class="games" id="games">
     <h2>Mainan untukmu</h2>
     <p class="sub">Kubuat sendiri. Pilih yang kamu suka.</p>
-    <div id="daftar"></div>
+    <div id="daftar" style="display:flex;flex-direction:column;gap:12px"></div>
   </section>
 </main>
 
@@ -97,15 +85,14 @@
      Tulis dengan kata-katamu sendiri. Pesan yang tulus selalu
      lebih berharga daripada template.
      ============================================================ */
-  const NAMA_DIA  = "Sayang";       // nama / panggilan pacarmu
-  const NAMA_KAMU = "Aku";          // tanda tanganmu di bawah surat
-  const FOTO_LATAR = "foto.jpg";    // nama file fotomu (taruh di folder yang sama)
+  const NAMA_DIA  = "Sayang";   // nama / panggilan pacarmu
+  const NAMA_KAMU = "Kara";      // tanda tanganmu di bawah surat
 
   const SURAT = [
-    "Tadi aku membentak kamu. Itu salah, dan apa pun alasanku, kamu tidak pantas diperlakukan seperti itu.",
-    "Aku tidak mau membela diri. Aku cuma ingin bilang maaf, dan aku mau belajar menahan diri supaya tidak terulang lagi.",
-    "Kamu boleh marah, dan kamu boleh butuh waktu. Aku akan menunggu dan mendengarkan kapan pun kamu siap bicara.",
-    "Game-game ini kubuat sebagai tanda aku peduli. Mainkan kalau kamu mau, tapi yang paling kuharapkan adalah kesempatan untuk bicara baik-baik."
+    "tadi mas ngebentak kamu, bukan karena mas marah atau apa, tapi karena kondisi nya mas lagi ngga enak.",
+    "mas tidak mau membela diri. mas cuma ingin bilang maaf. mas cuma ngga mau kamu percaya ke selainnya mas, harus ke mas kamu percayanya",
+    "Kamu boleh marah, dan kamu boleh butuh waktu. mas akan menunggu dan mendengarkan kapan pun kamu siap bicara.",
+    "Game-game ini kubuat sebagai tanda mas peduli. Mainkan kalau kamu mau, tapi yang paling kuharapkan adalah kesempatan untuk bicara baik-baik."
   ];
 
   const GAMES = [
@@ -117,13 +104,6 @@
     { icon:"⭕", title:"Tic Tac Toe",    desc:"Main berdua, X melawan O",          link:"tictactoe.html" }
   ];
   /* ============================================================ */
-
-  // Pasang foto latar. Kalau file fotonya tidak ditemukan, latar gradasi ungu tetap dipakai.
-  if (FOTO_LATAR) {
-    const img = new Image();
-    img.onload = () => document.body.style.setProperty('--foto', 'url("' + encodeURI(FOTO_LATAR) + '")');
-    img.src = encodeURI(FOTO_LATAR);
-  }
 
   document.getElementById('judul').textContent = "Untukmu, " + NAMA_DIA;
 
