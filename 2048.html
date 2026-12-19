@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>2048</title>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#f4ebd8; --brown:#7a5538; --gold:#b07d3e; --cell:#e6d6b6; --shadow:#cdb995; --b:min(92vw,420px); }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none; }
+  html, body { margin:0; height:100%; background:var(--bg); font-family:'Nunito',system-ui,sans-serif; font-weight:800; color:var(--brown); overflow:hidden; }
+  #app { height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:20px; }
+
+  .top { width:var(--b); display:flex; align-items:center; justify-content:space-between; }
+  h1 { margin:0; font-size:54px; font-weight:900; color:var(--gold); line-height:1; }
+  .scores { display:flex; gap:10px; }
+  .score { background:var(--cell); border-radius:12px; padding:6px 16px; text-align:center; min-width:76px; }
+  .score small { display:block; font-size:12px; opacity:.75; }
+  .score b { font-size:22px; font-weight:900; }
+
+  /* Papan */
+  .board { position:relative; width:var(--b); height:var(--b); background:var(--cell); border-radius:16px; padding:6px; touch-action:none; box-shadow:0 6px 0 var(--shadow); }
+  .bg, .layer { position:absolute; inset:6px; }
+  .bg i { position:absolute; width:25%; height:25%; padding:5px; }
+  .bg i::after { content:''; display:block; width:100%; height:100%; background:rgba(122,85,56,.12); border-radius:10px; }
+  .tw { position:absolute; width:25%; height:25%; padding:5px; transition:left .11s ease, top .11s ease; }
+  .t { width:100%; height:100%; border-radius:10px; display:flex; align-items:center; justify-content:center;
+       font-weight:900; font-size:calc(var(--b)*.1); box-shadow:0 3px 0 rgba(0,0,0,.14); }
+  .t[data-len="3"] { font-size:calc(var(--b)*.082); }
+  .t[data-len="4"], .t[data-len="5"] { font-size:calc(var(--b)*.062); }
+  .t.new { animation:appear .18s ease-out; }
+  .t.merge { animation:pop .2s ease-out; }
+  @keyframes appear { from { transform:scale(.3); opacity:0; } to { transform:scale(1); opacity:1; } }
+  @keyframes pop { 50% { transform:scale(1.18); } }
+  .v2 { background:#f7efdc; } .v4 { background:#f1dfb5; }
+  .v8 { background:#f0b36b; color:#fff; } .v16 { background:#e99a4f; color:#fff; }
+  .v32 { background:#e07a46; color:#fff; } .v64 { background:#d65a3a; color:#fff; }
+  .v128 { background:#e8c35a; color:#fff; } .v256 { background:#e2b43f; color:#fff; }
+  .v512 { background:#d9a62a; color:#fff; } .v1024 { background:#c99118; color:#fff; }
+  .v2048 { background:#b07d3e; color:#fff; } .vbig { background:#7a5538; color:#fff; }
+
+  /* Tombol 3D */
+  .actions { display:flex; gap:16px; }
+  .btn { font:inherit; font-weight:900; font-size:17px; color:var(--brown); background:#f9f3e6; border:0; border-radius:14px; padding:12px 22px;
+         box-shadow:0 6px 0 var(--shadow); cursor:pointer; transition:transform .08s, box-shadow .08s; }
+  .btn:active { transform:translateY(5px); box-shadow:0 1px 0 var(--shadow); }
+  .btn.gold { background:var(--gold); color:#fff; box-shadow:0 6px 0 #8a5f27; }
+  .btn.gold:active { box-shadow:0 1px 0 #8a5f27; }
+  .hint { font-size:14px; opacity:.7; margin:0; }
+
+  /* Overlay menang / kalah */
+  .over { position:absolute; inset:0; border-radius:16px; background:rgba(244,235,216,.88); display:none; flex-direction:column; align-items:center; justify-content:center; gap:16px; z-index:5; }
+  .over.show { display:flex; animation:appear .25s ease-out; }
+  .over h2 { margin:0; font-size:36px; font-weight:900; color:var(--gold); }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="top">
+    <h1>2048</h1>
+    <div class="scores">
+      <div class="score"><small>Skor</small><b id="score">0</b></div>
+      <div class="score"><small>Terbaik</small><b id="best">0</b></div>
+    </div>
+  </div>
+
+  <div class="board" id="board">
+    <div class="bg" id="bg"></div>
+    <div class="layer" id="layer"></div>
+    <div class="over" id="over"><h2 id="overTitle"></h2><div class="actions" id="overBtns"></div></div>
+  </div>
+
+  <div class="actions">
+    <button class="btn" id="undo">Urungkan</button>
+    <button class="btn gold" id="new">Game Baru</button>
+  </div>
+  <p class="hint">Geser atau pakai tombol panah untuk menggabungkan angka.</p>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  const N = 4;
+  const layer = document.getElementById('layer'), over = document.getElementById('over');
+  const scoreEl = document.getElementById('score'), bestEl = document.getElementById('best');
+  let tiles = [], score = 0, best = 0, nextId = 1, won = false, keepGoing = false, prev = null, busy = false;
+
+  // Skor terbaik disimpan di localStorage (aman bila tidak tersedia)
+  try { best = +localStorage.getItem('best2048') || 0; } catch (e) {}
+
+  // Latar sel kosong
+  const bg = document.getElementById('bg');
+  for (let i = 0; i < N*N; i++) { const c = document.createElement('i'); c.style.left = (i%N)*25+'%'; c.style.top = Math.floor(i/N)*25+'%'; bg.appendChild(c); }
+
+  /* ---------- Logika ---------- */
+  const grid = () => { const g = Array.from({length:N}, () => Array(N).fill(null)); tiles.forEach(t => g[t.r][t.c] = t); return g; };
+
+  function spawn() {
+    const g = grid(), empty = [];
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (!g[r][c]) empty.push([r,c]);
+    if (!empty.length) return;
+    const [r,c] = empty[Math.floor(Math.random()*empty.length)];
+    tiles.push({ id:nextId++, v:Math.random() < .9 ? 2 : 4, r, c, isNew:true });
+  }
+
+  // Posisi sel ke-k pada baris/kolom ke-i menurut arah (0 kiri, 1 atas, 2 kanan, 3 bawah)
+  const pos = (d,i,k) => d===0 ? [i,k] : d===2 ? [i,N-1-k] : d===1 ? [k,i] : [N-1-k,i];
+
+  function move(d) {
+    const g = grid(), snapshot = tiles.map(t => ({id:t.id, v:t.v, r:t.r, c:t.c})), oldScore = score;
+    let moved = false;
+    for (let i = 0; i < N; i++) {
+      const line = [];
+      for (let k = 0; k < N; k++) { const [r,c] = pos(d,i,k); if (g[r][c]) line.push(g[r][c]); }
+      let out = 0, last = null;
+      for (const t of line) {
+        if (last && !last.merged && last.v === t.v) {          // gabung
+          const [r,c] = pos(d,i,out-1);
+          t.r = r; t.c = c; t.dead = true; last.v *= 2; last.merged = true; score += last.v; moved = true;
+          if (last.v === 2048 && !won) won = true;
+        } else {
+          const [r,c] = pos(d,i,out++);
+          if (t.r !== r || t.c !== c) moved = true;
+          t.r = r; t.c = c; last = t;
+        }
+      }
+    }
+    if (!moved) return;
+    prev = { tiles:snapshot, score:oldScore };
+    spawn(); render();
+  }
+
+  const canMove = () => {
+    const g = grid();
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      if (!g[r][c]) return true;
+      if (c+1 < N && g[r][c+1].v === g[r][c].v) return true;
+      if (r+1 < N && g[r+1][c].v === g[r][c].v) return true;
+    }
+    return false;
+  };
+
+  /* ---------- Render ---------- */
+  function render() {
+    tiles.forEach(t => {
+      if (!t.el) {
+        t.el = document.createElement('div'); t.el.className = 'tw';
+        t.in = document.createElement('div'); t.el.appendChild(t.in);
+        t.el.style.left = t.c*25+'%'; t.el.style.top = t.r*25+'%';
+        layer.appendChild(t.el);
+      }
+      t.in.className = 't v' + (t.v > 2048 ? 'big' : t.v) + (t.isNew ? ' new' : '');
+      t.in.dataset.len = String(t.v).length; t.in.textContent = t.v;
+      t.el.style.left = t.c*25+'%'; t.el.style.top = t.r*25+'%';
+      if (t.merged && !t.dead) { t.in.classList.remove('new'); void t.in.offsetWidth; t.in.classList.add('merge'); }
+      t.isNew = false; t.merged = false;
+    });
+    tiles.filter(t => t.dead).forEach(t => setTimeout(() => t.el.remove(), 120));
+    tiles = tiles.filter(t => !t.dead);
+
+    scoreEl.textContent = score;
+    if (score > best) { best = score; try { localStorage.setItem('best2048', best); } catch (e) {} }
+    bestEl.textContent = best;
+
+    if (won && !keepGoing) showOver('Kamu menang!', true);
+    else if (!canMove()) showOver('Game selesai', false);
+  }
+
+  function showOver(title, canContinue) {
+    document.getElementById('overTitle').textContent = title;
+    const box = document.getElementById('overBtns'); box.innerHTML = '';
+    if (canContinue) box.appendChild(mkBtn('Lanjutkan', 'btn', () => { keepGoing = true; over.classList.remove('show'); }));
+    box.appendChild(mkBtn('Game Baru', 'btn gold', newGame));
+    over.classList.add('show');
+  }
+  function mkBtn(text, cls, fn) { const b = document.createElement('button'); b.className = cls; b.textContent = text; b.onclick = fn; return b; }
+
+  function restore(snap) {            // bangun ulang papan dari snapshot
+    layer.innerHTML = '';
+    tiles = snap.map(s => ({ ...s }));
+    over.classList.remove('show');
+  }
+
+  function newGame() {
+    layer.innerHTML = ''; tiles = []; score = 0; won = false; keepGoing = false; prev = null;
+    over.classList.remove('show');
+    spawn(); spawn(); render();
+  }
+
+  /* ---------- Input ---------- */
+  const keys = { ArrowLeft:0, a:0, ArrowUp:1, w:1, ArrowRight:2, d:2, ArrowDown:3, s:3 };
+  addEventListener('keydown', e => {
+    if (e.key in keys && !over.classList.contains('show')) { e.preventDefault(); move(keys[e.key]); }
+  });
+
+  let sx, sy;
+  const board = document.getElementById('board');
+  board.addEventListener('touchstart', e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive:true });
+  board.addEventListener('touchend', e => {
+    if (over.classList.contains('show')) return;
+    const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+    move(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 2 : 0) : (dy > 0 ? 3 : 1));
+  }, { passive:true });
+  // Dukungan mouse (geser dengan klik di desktop)
+  board.addEventListener('mousedown', e => { sx = e.clientX; sy = e.clientY; });
+  board.addEventListener('mouseup', e => {
+    if (over.classList.contains('show') || sx == null) return;
+    const dx = e.clientX - sx, dy = e.clientY - sy; sx = null;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+    move(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 2 : 0) : (dy > 0 ? 3 : 1));
+  });
+
+  document.getElementById('new').onclick = newGame;
+  document.getElementById('undo').onclick = () => {
+    if (!prev) return;
+    restore(prev.tiles); score = prev.score; prev = null; render();
+  };
+
+  newGame();
+})();
+</script>
+</body>
+</html>

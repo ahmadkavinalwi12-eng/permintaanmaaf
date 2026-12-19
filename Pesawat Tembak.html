@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Pesawat Tembak</title>
+<style>
+:root{--bg:#050510;--c:#0ff;--p:#f06;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{margin:0;padding:0;box-sizing:inherit;user-select:none;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{background:var(--bg);color:var(--c);display:flex;justify-content:center;align-items:center;font-family:'Courier New',monospace;overflow:hidden;touch-action:none}
+#g{position:relative;border:2px solid var(--c);box-shadow:0 0 20px #0ff8,inset 0 0 40px #0ff2;border-radius:8px;overflow:hidden}
+canvas{display:block;background:#000010;cursor:crosshair;touch-action:none}
+#ui{position:absolute;top:8px;left:8px;right:8px;display:flex;justify-content:space-between;font-size:13px;font-weight:bold;text-shadow:0 0 8px var(--c);pointer-events:none}
+#ui small{display:block;font-size:10px;opacity:.7}
+#ui div:last-child{text-align:right}
+#tb{position:absolute;bottom:8px;right:8px;display:flex;gap:6px}
+#tb button{width:32px;height:32px;background:#0008;border:1px solid var(--c);color:var(--c);border-radius:6px;font-size:14px;cursor:pointer}
+#bb{position:absolute;top:44px;left:10%;right:10%;height:12px;background:#0009;border:2px solid var(--p);border-radius:8px;display:none;overflow:hidden;box-shadow:0 0 15px #f06a}
+#bb.show{display:block}
+#bf{height:100%;width:100%;background:linear-gradient(90deg,#f06,#f80);transition:width .15s}
+#bn{position:absolute;top:42%;left:50%;transform:translate(-50%,-50%) scale(.5);font-size:32px;font-weight:bold;pointer-events:none;opacity:0;transition:all .4s ease-out;letter-spacing:3px;white-space:nowrap;z-index:5}
+#bn.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+#ov{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;background:rgba(0,0,20,.88);text-align:center;padding:20px;opacity:0;pointer-events:none;transition:opacity .3s;z-index:9}
+#ov.show{opacity:1;pointer-events:auto}
+#ov h1{font-size:28px;margin-bottom:10px;text-shadow:0 0 15px var(--c);letter-spacing:3px}
+#ov p{font-size:14px;margin:4px 0;color:#8ff}
+#ob{margin-top:18px;padding:12px 30px;background:transparent;border:2px solid var(--c);color:var(--c);font:bold 17px 'Courier New',monospace;cursor:pointer;border-radius:6px;box-shadow:0 0 10px #0ff6}
+#ob:active{background:var(--c);color:#002}
+</style></head><body>
+<div id="g">
+<canvas id="c"></canvas>
+<div id="ui"><div>SKOR <span id="s">0</span><small>REKOR <span id="h">0</span></small></div><div id="l">❤❤❤</div><div>LV <span id="v">1</span><small id="k"></small></div></div>
+<div id="bb"><div id="bf"></div></div>
+<div id="bn"></div>
+<div id="tb"><button id="bp" title="Jeda">⏸</button><button id="bm" title="Suara">🔊</button></div>
+<div id="ov"><h1 id="ot">PESAWAT TEMBAK</h1><div id="ol"></div><button id="ob">MULAI GAME</button></div>
+</div>
+<script>
+(()=>{
+'use strict';
+const $=id=>document.getElementById(id),cv=$('c'),ctx=cv.getContext('2d',{alpha:false});
+const mobile=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||innerWidth<768;
+const W=cv.width=Math.min(innerWidth-20,500),H=cv.height=Math.min(innerHeight-30,750);
+const R=Math.random,TAU=6.2832,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const hit=(a,b,pw,ph)=>Math.abs(a.x-b.x)<pw&&Math.abs(a.y-b.y)<ph;
+
+let hi=0;try{hi=+localStorage.getItem('pt_hi')||0}catch(e){}
+let ac=null,muted=false;
+function beep(f,d,ty,v){if(muted)return;try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain();o.type=ty||'square';o.frequency.value=f;g.gain.value=v||.04;g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
+
+let state='menu',score=0,lives=3,level=1,nextLv=150,combo=0,comboT=0,shake=0,shield=0,rapid=0,dmgLv=0,dmgT=0,t=0,bossDone=0,flash=0;
+const player={x:W/2,y:H-100,tx:W/2,ty:H-100,cd:0,inv:0};
+let bullets=[],enemies=[],eb=[],parts=[],pups=[],boss=null;
+const stars=[];for(let i=0;i<(mobile?30:50);i++)stars.push({x:R()*W,y:R()*H,s:R()*1.5+.5});
+const keys={};
+
+function hud(){$('s').textContent=score;$('h').textContent=hi;$('l').textContent='❤'.repeat(Math.max(0,lives));$('v').textContent=level;const m=Math.min(4,1+(combo/8|0));$('k').textContent=m>1?'KOMBO x'+m:''}
+function banner(txt,col){const b=$('bn');b.textContent=txt;b.style.color=col||'#ff0';b.style.textShadow='0 0 25px '+(col||'#ff0');b.classList.add('show');clearTimeout(b._t);b._t=setTimeout(()=>b.classList.remove('show'),1200)}
+function show(title,lines,btn){$('ot').textContent=title;$('ol').innerHTML=lines;$('ob').textContent=btn;$('ov').classList.add('show')}
+const MENU='<p>Gerakkan mouse / sentuh layar / tombol panah atau WASD</p><p>Tembakan OTOMATIS</p><p>Ambil item: R rapid, S perisai, P power, + nyawa, B bom</p><p>Kalahkan BOSS di setiap 5 level!</p>';
+
+function start(){state='playing';score=0;lives=3;level=1;nextLv=150;combo=0;comboT=0;shake=0;shield=0;rapid=0;dmgLv=0;dmgT=0;t=0;bossDone=0;
+bullets=[];enemies=[];eb=[];parts=[];pups=[];boss=null;
+Object.assign(player,{x:W/2,y:H-100,tx:W/2,ty:H-100,cd:0,inv:90});
+$('bb').classList.remove('show');$('ov').classList.remove('show');hud();beep(440,.1,'triangle')}
+function pause(){if(state==='playing'){state='paused';show('JEDA','<p>Tekan P / Esc untuk lanjut</p>','LANJUT')}}
+function resume(){if(state==='paused'){state='playing';$('ov').classList.remove('show')}}
+function gameOver(){state='over';boss=null;$('bb').classList.remove('show');
+const nr=score>hi;if(nr){hi=score;try{localStorage.setItem('pt_hi',hi)}catch(e){}}hud();
+show('GAME OVER','<p>Skor: '+score+'</p><p>Level: '+level+'</p><p>'+(nr?'REKOR BARU!':'Rekor: '+hi)+'</p>','MAIN LAGI')}
+
+function boom(x,y,col,n){if(parts.length>(mobile?80:150))return;for(let i=0;i<n;i++){const a=R()*TAU,s=R()*3+1;parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,l:20+R()*15,m:35,c:col,z:R()*2.5+1})}}
+function ebul(x,y,a,sp,r,c){eb.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,r,c})}
+
+function weapon(){const c=[null,{p:[0],cd:12,s:11},{p:[-.04,.04],cd:11,s:12},{p:[-.18,0,.18],cd:10,s:13},{p:[-.18,0,.18],cd:8,s:14},{p:[-.56,-.28,0,.28,.56],cd:7,s:15},{p:[-.56,-.28,0,.28,.56],cd:6,s:16}][Math.min(level,6)];return{p:c.p,s:c.s,cd:rapid>0?Math.max(3,c.cd>>1):c.cd}}
+function fire(){const w=weapon(),d=1+dmgLv;for(const a of w.p)bullets.push({x:player.x+(w.p.length===2?(a<0?-8:8):0),y:player.y-20,vx:Math.sin(a)*w.s,vy:-Math.cos(a)*w.s,d})}
+
+function spawnEnemy(){const r=R(),type=level>=3&&r<.25?'shooter':r<.55?'fighter':'asteroid',s=type==='asteroid'?30:28,x=R()*(W-s*2)+s;
+enemies.push({x,x0:x,y:-s,w:s,h:s,type,hp:type==='fighter'?1:2,speed:1.5+Math.min(level,12)*.25+R()*.6,fc:60+R()*60,a:R()*TAU,rs:(R()-.5)*.05,ph:R()*TAU,fl:0})}
+function spawnBoss(){bossDone=level;const hp=40+level*12;boss={x:W/2,y:-80,w:100,h:80,hp,maxHp:hp,ph:'enter',vx:1.5,fc:60,n:0,fl:0};$('bb').classList.add('show');$('bf').style.width='100%';banner('BOSS!','#f06');beep(90,.5,'sawtooth',.06)}
+function pup(x,y){const r=R(),ty=r<.25?'rapid':r<.5?'shield':r<.7?'bonus':r<.85?'heal':'bomb';pups.push({x,y,ty,a:0})}
+
+function levelUp(quiet){level++;nextLv+=150+level*40;if(!quiet)banner('LEVEL '+level);beep(660,.15,'triangle');hud()}
+function addScore(n){combo++;comboT=120;score+=n*Math.min(4,1+(combo/8|0));if(!boss&&level%5!==0&&score>=nextLv)levelUp();hud()}
+function kill(e){boom(e.x,e.y,e.type==='asteroid'?'#f80':'#f06',10);beep(150,.12,'sawtooth');addScore(e.type==='asteroid'?5:e.type==='shooter'?15:10);if(R()<.12)pup(e.x,e.y)}
+function hurt(){if(player.inv>0)return;player.inv=120;if(shield>0){shield=0;boom(player.x,player.y,'#0ff',15);beep(300,.2,'triangle');return}
+lives--;shake=12;eb=[];boom(player.x,player.y,'#0ff',20);beep(100,.3,'sawtooth',.06);hud();if(lives<=0)gameOver()}
+function bossHit(d){boss.hp-=d;boss.fl=3;$('bf').style.width=Math.max(0,boss.hp/boss.maxHp*100)+'%';
+if(boss.hp<=0){boom(boss.x,boss.y,'#f06',40);boom(boss.x,boss.y,'#ff0',30);shake=20;score+=300;pup(boss.x-30,boss.y);pup(boss.x+30,boss.y);boss=null;eb=[];$('bb').classList.remove('show');levelUp(true);banner('BOSS KALAH!');beep(200,.5,'sawtooth',.06)}}
+function take(ty){beep(880,.12,'triangle');
+if(ty==='rapid'){rapid=300;banner('RAPID FIRE!','#0ff')}
+else if(ty==='shield'){shield=500;banner('PERISAI!','#6ff')}
+else if(ty==='bonus'){dmgLv=Math.min(3,dmgLv+1);dmgT=900;banner('POWER UP!','#f80')}
+else if(ty==='heal'){if(lives<5){lives++;banner('+1 NYAWA','#0f8')}else{score+=50;banner('+50 SKOR','#0f8')}}
+else{banner('BOM!','#f44');flash=10;shake=15;beep(70,.5,'sawtooth',.07);eb=[];for(let i=enemies.length-1;i>=0;i--){kill(enemies[i]);enemies.splice(i,1)}if(boss)bossHit(15)}
+hud()}
+
+function update(){
+t++;
+for(const s of stars){s.y+=s.s*1.5;if(s.y>H){s.y=0;s.x=R()*W}}
+for(let i=parts.length-1;i>=0;i--){const p=parts[i];p.x+=p.vx;p.y+=p.vy;p.vx*=.95;p.vy*=.95;if(--p.l<=0)parts.splice(i,1)}
+if(shake>0)shake--;if(flash>0)flash--;
+if(state!=='playing')return;
+const sp=6;
+if(keys.ArrowLeft||keys.a)player.tx-=sp;if(keys.ArrowRight||keys.d)player.tx+=sp;
+if(keys.ArrowUp||keys.w)player.ty-=sp;if(keys.ArrowDown||keys.s)player.ty+=sp;
+player.tx=clamp(player.tx,20,W-20);player.ty=clamp(player.ty,40,H-20);
+player.x+=(player.tx-player.x)*.35;player.y+=(player.ty-player.y)*.35;
+if(shield>0)shield--;if(rapid>0)rapid--;if(dmgT>0&&--dmgT===0)dmgLv=0;if(player.inv>0)player.inv--;
+if(comboT>0&&--comboT===0){combo=0;hud()}
+if(--player.cd<=0){fire();player.cd=weapon().cd}
+for(let i=bullets.length-1;i>=0;i--){const b=bullets[i];b.x+=b.vx;b.y+=b.vy;if(b.y<-20||b.x<-20||b.x>W+20)bullets.splice(i,1)}
+
+if(level%5===0&&bossDone!==level&&!boss)spawnBoss();
+const rate=Math.max(25,70-level*6)*(boss?2:1);
+if(t%rate===0)spawnEnemy();
+
+if(boss){
+if(boss.fl>0)boss.fl--;
+if(boss.ph==='enter'){boss.y+=2;if(boss.y>=100)boss.ph='fight'}
+else{
+boss.x+=boss.vx;if(boss.x<boss.w/2+10||boss.x>W-boss.w/2-10)boss.vx*=-1;
+if(--boss.fc<=0){const r=boss.hp/boss.maxHp,m=r>.6?0:r>.3?boss.n%2:boss.n%3;boss.n++;boss.fc=Math.max(28,70-level*3);
+const base=Math.atan2(player.y-boss.y,player.x-boss.x);
+if(m===0){for(let i=0;i<5;i++)ebul(boss.x,boss.y+30,base+(i-2)*.22,3.5,6,'#f06')}
+else if(m===1){for(let i=0;i<12;i++)ebul(boss.x,boss.y,i/12*TAU+boss.n*.2,2.8,5,'#f80')}
+else{for(let i=-1;i<=1;i++)ebul(boss.x,boss.y+30,base+i*.12,5,5,'#f0f')}
+beep(200,.1,'square',.03)}}
+for(let i=bullets.length-1;i>=0&&boss;i--){const b=bullets[i];if(hit(b,boss,boss.w/2,boss.h/2)){bullets.splice(i,1);bossHit(b.d)}}
+if(boss&&hit(boss,player,boss.w/2+14,boss.h/2+14))hurt()}
+
+for(let i=enemies.length-1;i>=0;i--){const e=enemies[i];
+e.y+=e.speed;if(e.fl>0)e.fl--;
+if(e.type==='asteroid')e.a+=e.rs;
+if(e.type==='fighter')e.x=clamp(e.x0+Math.sin(t*.05+e.ph)*35,14,W-14);
+if(e.type==='shooter'&&e.y>0&&--e.fc<=0){e.fc=80+R()*60;ebul(e.x,e.y+12,Math.atan2(player.y-e.y,player.x-e.x),3.2,4,'#f0f')}
+let dead=false;
+for(let j=bullets.length-1;j>=0;j--){const b=bullets[j];
+if(Math.abs(b.x-e.x)<e.w/2+3&&Math.abs(b.y-e.y)<e.h/2+7){bullets.splice(j,1);e.hp-=b.d;e.fl=3;if(e.hp<=0){kill(e);dead=true;break}}}
+if(dead){enemies.splice(i,1);continue}
+if(e.y>H+50){enemies.splice(i,1);continue}
+if(hit(e,player,e.w/2+9,e.h/2+9)){boom(e.x,e.y,'#f06',12);enemies.splice(i,1);hurt()}}
+
+for(let i=eb.length-1;i>=0;i--){const b=eb[i];b.x+=b.vx;b.y+=b.vy;
+if(b.x<-20||b.x>W+20||b.y<-20||b.y>H+20){eb.splice(i,1);continue}
+if(Math.hypot(b.x-player.x,b.y-player.y)<b.r+9){eb.splice(i,1);hurt()}}
+
+for(let i=pups.length-1;i>=0;i--){const p=pups[i];p.y+=2;p.a+=.1;
+if(p.y>H+30){pups.splice(i,1);continue}
+if(hit(p,player,player.w/2+14,player.h/2+14)){take(p.ty);pups.splice(i,1)}}
+}
+player.w=34;player.h=34;
+
+const PC={rapid:['#0ff','R'],shield:['#48f','S'],bonus:['#f80','P'],heal:['#0f8','+'],bomb:['#f44','B']};
+function draw(){
+ctx.fillStyle='#000010';ctx.fillRect(0,0,W,H);
+ctx.save();if(shake>0)ctx.translate((R()-.5)*shake,(R()-.5)*shake);
+ctx.fillStyle='#fff';for(const s of stars){ctx.globalAlpha=.3+s.s*.3;ctx.fillRect(s.x,s.y,s.s,s.s)}ctx.globalAlpha=1;
+
+for(const e of enemies){ctx.save();ctx.translate(e.x,e.y);
+if(e.type==='asteroid'){ctx.rotate(e.a);ctx.fillStyle=e.fl?'#fff':'#a52';ctx.beginPath();
+for(let i=0;i<8;i++){const a=i/8*TAU,r=e.w/2+(i%2?-3:3);i?ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r):ctx.moveTo(Math.cos(a)*r,Math.sin(a)*r)}
+ctx.closePath();ctx.fill();ctx.fillStyle='#631';ctx.beginPath();ctx.arc(-4,-4,4,0,TAU);ctx.arc(5,3,2.5,0,TAU);ctx.fill()}
+else if(e.type==='fighter'){ctx.fillStyle=e.fl?'#fff':'#f06';ctx.beginPath();ctx.moveTo(0,14);ctx.lineTo(14,-12);ctx.lineTo(0,-5);ctx.lineTo(-14,-12);ctx.closePath();ctx.fill();ctx.fillStyle='#ff0';ctx.fillRect(-2,-2,4,5)}
+else{ctx.fillStyle=e.fl?'#fff':'#a0f';ctx.beginPath();for(let i=0;i<6;i++){const a=i/6*TAU;i?ctx.lineTo(Math.cos(a)*15,Math.sin(a)*15):ctx.moveTo(15,0)}ctx.closePath();ctx.fill();ctx.fillStyle='#f0f';ctx.beginPath();ctx.arc(0,0,5,0,TAU);ctx.fill()}
+ctx.restore()}
+
+if(boss){ctx.save();ctx.translate(boss.x,boss.y);ctx.fillStyle=boss.fl?'#fff':'#a02050';ctx.beginPath();ctx.moveTo(0,40);ctx.lineTo(50,-10);ctx.lineTo(35,-40);ctx.lineTo(-35,-40);ctx.lineTo(-50,-10);ctx.closePath();ctx.fill();
+ctx.strokeStyle='#f06';ctx.lineWidth=2;ctx.stroke();ctx.fillStyle='#ff0';ctx.fillRect(-22,-8,12,8);ctx.fillRect(10,-8,12,8);ctx.restore()}
+
+ctx.fillStyle='#ff0';for(const b of bullets)ctx.fillRect(b.x-2,b.y-7,4,b.d>1?14:10);
+for(const b of eb){ctx.fillStyle=b.c;ctx.beginPath();ctx.arc(b.x,b.y,b.r,0,TAU);ctx.fill()}
+
+for(const p of pups){const c=PC[p.ty];ctx.save();ctx.translate(p.x,p.y);ctx.strokeStyle=c[0];ctx.lineWidth=2;ctx.shadowColor=c[0];ctx.shadowBlur=8;ctx.beginPath();ctx.arc(0,0,12+Math.sin(p.a)*2,0,TAU);ctx.stroke();ctx.shadowBlur=0;ctx.fillStyle=c[0];ctx.font='bold 14px monospace';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(c[1],0,1);ctx.restore()}
+
+if(state==='playing'||state==='paused'){
+if(!(player.inv>0&&(t>>2)&1)){ctx.save();ctx.translate(player.x,player.y);
+if(shield>0){ctx.strokeStyle='rgba(100,255,255,'+(.4+Math.sin(t*.2)*.3)+')';ctx.lineWidth=3;ctx.beginPath();ctx.arc(0,0,28,0,TAU);ctx.stroke()}
+ctx.fillStyle=rapid>0?'#f80':'#0ff';ctx.beginPath();ctx.moveTo(0,-18);ctx.lineTo(15,15);ctx.lineTo(0,8);ctx.lineTo(-15,15);ctx.closePath();ctx.fill();
+ctx.fillStyle='#fff';ctx.beginPath();ctx.ellipse(0,-3,4,7,0,0,TAU);ctx.fill();
+if(t%4<2){ctx.fillStyle='#fa0';ctx.beginPath();ctx.moveTo(-6,12);ctx.lineTo(0,22+R()*6);ctx.lineTo(6,12);ctx.closePath();ctx.fill()}
+ctx.restore()}}
+
+for(const p of parts){ctx.globalAlpha=p.l/p.m;ctx.fillStyle=p.c;ctx.fillRect(p.x,p.y,p.z,p.z)}ctx.globalAlpha=1;
+ctx.restore();
+
+if(flash>0){ctx.fillStyle='rgba(255,255,255,'+flash/14+')';ctx.fillRect(0,0,W,H)}
+let by=H-14;for(const [v,m,c] of [[rapid,300,'#f80'],[shield,500,'#48f'],[dmgT,900,'#ff0']]){if(v>0){ctx.fillStyle='#fff2';ctx.fillRect(8,by,60,4);ctx.fillStyle=c;ctx.fillRect(8,by,60*v/m,4);by-=8}}
+}
+
+let last=0,acc=0;
+function loop(ts){requestAnimationFrame(loop);acc+=Math.min(100,ts-last);last=ts;while(acc>=16.67){update();acc-=16.67}draw()}
+
+function mv(e){if(state!=='playing')return;const r=cv.getBoundingClientRect();player.tx=clamp((e.clientX-r.left)*W/r.width,20,W-20);player.ty=clamp((e.clientY-r.top)*H/r.height-(e.pointerType==='touch'?50:30),40,H-20);e.preventDefault()}
+cv.addEventListener('pointermove',mv);cv.addEventListener('pointerdown',mv);
+addEventListener('keydown',e=>{const k=e.key.length===1?e.key.toLowerCase():e.key;keys[k]=true;
+if(k==='p'||k==='Escape')state==='paused'?resume():pause();
+if((k==='Enter'||k===' ')&&(state==='menu'||state==='over')){start();e.preventDefault()}
+if(k.startsWith('Arrow'))e.preventDefault()});
+addEventListener('keyup',e=>{keys[e.key.length===1?e.key.toLowerCase():e.key]=false});
+addEventListener('blur',()=>{for(const k in keys)keys[k]=false;pause()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
+$('ob').onclick=()=>state==='paused'?resume():start();
+$('bp').onclick=()=>state==='paused'?resume():pause();
+$('bm').onclick=()=>{muted=!muted;$('bm').textContent=muted?'🔇':'🔊'};
+
+show('PESAWAT TEMBAK',MENU,'MULAI GAME');hud();requestAnimationFrame(loop);
+})();
+</script></body></html>
